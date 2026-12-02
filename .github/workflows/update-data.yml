@@ -1,0 +1,47 @@
+name: update-data
+
+on:
+    schedule:
+        - cron: '25 */3 * * *'
+    workflow_dispatch:
+
+permissions:
+    contents: write
+
+concurrency:
+    group: update-data
+    cancel-in-progress: false
+
+jobs:
+    update:
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@v4
+
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+
+            - name: Collecter les données
+              run: node collector/collect.mjs
+
+            - name: Conserver les pages en échec
+              if: failure()
+              uses: actions/upload-artifact@v4
+              with:
+                  name: pages-en-echec
+                  path: tmp/
+                  if-no-files-found: ignore
+
+            - name: Enregistrer les changements
+              run: |
+                  git config user.name "github-actions[bot]"
+                  git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+                  git add data docs
+                  if git diff --cached --quiet; then
+                      echo "Rien de nouveau."
+                  else
+                      git commit -m "Mise à jour des données"
+                      git push
+                  fi
