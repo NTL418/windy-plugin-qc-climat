@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Climat Québec — données du plugin Windy</title>
+    <style>
+        body { font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; }
+        code { background: #8882; padding: 0 .3em; border-radius: 3px; }
+    </style>
+</head>
+<body>
+    <h1>Climat Québec</h1>
+    <p>Cette page sert les données du plugin Windy <code>windy-plugin-qc-climat</code>.</p>
+    <p>Fichier de données : <a href="stations.json"><code>stations.json</code></a></p>
+    <p id="status">Lecture de l’état…</p>
+    <p><small>Source : ministère de l’Environnement du Québec (MELCCFP). Données non officielles.</small></p>
+    <script>
+        fetch('stations.json', { cache: 'no-cache' })
+            .then(r => r.json())
+            .then(d => {
+                document.getElementById('status').textContent =
+                    `Dernière journée complète : ${d.lastCompleteDay} · ${d.stations.length} stations · mis à jour le ${d.generatedAt}`;
+            })
+            .catch(() => {
+                document.getElementById('status').textContent = 'Le fichier de données n’existe pas encore (le premier passage du workflow le créera).';
+            });
+    </script>
+</body>
+</html>
