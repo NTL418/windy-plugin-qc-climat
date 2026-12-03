@@ -200,14 +200,11 @@
                 iconAnchor: showValue ? [24, 10] : [6, 6],
             });
 
-            if (entry.marker) {
-                entry.marker.setIcon(icon);
-            } else {
-                const marker = new L.Marker([entry.station.lat, entry.station.lon], { icon });
-                marker.on('click', () => openPopup(entry));
-                marker.addTo(map);
-                entry.marker = marker;
-            }
+                        entry.marker?.remove();
+            const marker = new L.Marker([entry.station.lat, entry.station.lon], { icon });
+            marker.on('click', () => openPopup(entry));
+            marker.addTo(map);
+            entry.marker = marker;
             entry.html = html;
         }
         shown = n;
