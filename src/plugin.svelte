@@ -158,7 +158,7 @@
         if (!dataset) return;
         popup?.remove();
         const { station } = entry;
-        popup = new L.Popup({ autoClose: true, closeOnClick: true, maxWidth: 260 })
+        popup = new L.Popup({ autoClose: false, closeOnClick: false, maxWidth: 260 })
             .setLatLng([station.lat, station.lon])
             .setContent(popupHtml(station, dataset))
             .openOn(map);
