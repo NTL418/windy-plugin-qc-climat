@@ -54,16 +54,41 @@
         {/if}
         {#if stale && dataset}
             <div class="qcc-warn size-s mt-10">
-                Les données ont du retard : dernière journée disponible, le {shortDate(
-                    dataset.lastCompleteDay,
-                )}.
+                Les données ont du retard : dernière mesure le {hourLabel(dataset.windowEnd)}.
             </div>
         {/if}
 
+        {#if detail}
+            <div class="size-s mt-15"><b>{detail.name}</b> · heure par heure (HNE)</div>
+            <table class="qcc-hours size-xs">
+                <thead>
+                    <tr>
+                        <th>Heure</th>
+                        <th>Temp. moy. °C</th>
+                        <th>Précip. mm</th>
+                        <th>Neige cm</th>
+                        <th>Au sol cm</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {#each detail.hours as row}
+                        <tr>
+                            <td>{hourLabel(row.h)}</td>
+                            <td>{formatHour(row, 't')}</td>
+                            <td>{formatHour(row, 'p')}</td>
+                            <td>{formatHour(row, 'n')}</td>
+                            <td>{formatHour(row, 's')}</td>
+                        </tr>
+                    {/each}
+                </tbody>
+            </table>
+        {/if}
+
         <div class="size-xs mt-20 qcc-foot">
-            Cliquez sur une station pour voir toutes les valeurs.<br />
-            * donnée incomplète, estimée ou douteuse.<br />
-            Source : ministère de l’Environnement du Québec (MELCCFP). Données non officielles.
+            Cliquez sur une station pour voir le résumé et le détail horaire.<br />
+            * donnée incomplète, estimée ou forcée.<br />
+            Neige estimée : 1 mm d’eau = 1 cm.<br />
+            Source : RSCQ, MELCCFP (Données Québec, CC-BY 4.0). Données préliminaires.
         </div>
     </section>
 {/if}
@@ -79,12 +104,13 @@
     import { DATA_URL, QUEBEC_BOUNDS, QUEBEC_CENTER, QUEBEC_ZOOM, VALUE_ZOOM } from './settings';
     import {
         VARIABLES,
+        formatHour,
+        hourLabel,
         isStale,
         legendBounds,
         legendGradient,
         markerHtml,
         popupHtml,
-        shortDate,
         windowLabel,
         varInfo,
     } from './model';
@@ -100,10 +126,12 @@
 
     const { title } = config;
     const STORAGE_KEY = 'windy-plugin-qc-climat.variable';
-    const REFRESH_AFTER_MS = 30 * 60 * 1000;
+    const REFRESH_MS = 10 * 60 * 1000;
 
     let dataset: Dataset | null = null;
     let loadedAt = 0;
+    let timer: ReturnType<typeof setInterval>;
+    let detail: Station | null = null;
     let status: 'idle' | 'loading' | 'error' | 'ready' = 'idle';
     let stale = false;
     let shown = 0;
@@ -122,8 +150,7 @@
         if (s === 'loading') return 'Chargement des données…';
         if (s === 'error') return 'Impossible de charger les données.';
         if (!ds) return '';
-        const cycle = windowLabel(ds.lastCompleteDay);
-        return `Journée du ${cycle} (HNE) · ${n} station${n > 1 ? 's' : ''}`;
+        return `${windowLabel(ds.windowEnd)} (HNE) · ${n} station${n > 1 ? 's' : ''}`;
     }
 
     function readSelected(): VarKey {
@@ -133,7 +160,7 @@
         } catch {
             /* stockage indisponible : on garde la valeur par défaut */
         }
-        return 'precip24';
+        return 'precip';
     }
 
     const select = (key: VarKey) => {
@@ -158,6 +185,7 @@
         if (!dataset) return;
         popup?.remove();
         const { station } = entry;
+        detail = station;
         popup = new L.Popup({ autoClose: false, closeOnClick: false, maxWidth: 260 })
             .setLatLng([station.lat, station.lon])
             .setContent(popupHtml(station, dataset))
@@ -216,23 +244,33 @@
     };
 
     async function load() {
-        status = 'loading';
+        if (!dataset) status = 'loading';
         try {
             const res = await fetch(DATA_URL, { cache: 'no-cache' });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const ds = (await res.json()) as Dataset;
-            if (ds.schema !== 1 || !Array.isArray(ds.stations)) throw new Error('Format inattendu');
+            if (ds.schema !== 2 || !Array.isArray(ds.stations)) throw new Error('Format inattendu');
 
-            removeMarkers();
-            dataset = ds;
             loadedAt = Date.now();
             stale = isStale(ds, loadedAt);
-            entries = ds.stations.map(station => ({ station, marker: null, html: null }));
             status = 'ready';
+            // Rien de neuf : on ne redessine pas.
+            if (ds.generatedAt === dataset?.generatedAt) return;
+
+            const popupWasOpen = !!popup && map.hasLayer(popup);
+            removeMarkers();
+            dataset = ds;
+            entries = ds.stations.map(station => ({ station, marker: null, html: null }));
             render();
+
+            // La station consultée reste affichée avec ses nouvelles valeurs.
+            const entry = entries.find(e => e.station.id === detail?.id);
+            detail = entry?.station ?? null;
+            if (entry && popupWasOpen) openPopup(entry);
         } catch (err) {
             console.error('[qc-climat]', err);
-            status = 'error';
+            // Si des données sont déjà affichées, on les garde.
+            if (!dataset) status = 'error';
         }
     }
 
@@ -248,16 +286,18 @@
 
     export const onopen = (_params: unknown) => {
         centerOnQuebecIfNeeded();
-        if (!dataset || Date.now() - loadedAt > REFRESH_AFTER_MS) load();
+        if (!dataset || Date.now() - loadedAt > REFRESH_MS) load();
         else render();
     };
 
     onMount(() => {
         map.on('zoomend', onZoomEnd);
+        timer = setInterval(load, REFRESH_MS);
     });
 
     onDestroy(() => {
         map.off('zoomend', onZoomEnd);
+        clearInterval(timer);
         removeMarkers();
         entries = [];
     });
@@ -297,6 +337,25 @@
             font-size: 11px;
             margin-top: 2px;
             opacity: 0.8;
+        }
+    }
+    .qcc-hours {
+        width: 100%;
+        margin-top: 6px;
+        border-collapse: collapse;
+        th,
+        td {
+            padding: 2px 3px;
+            text-align: right;
+            white-space: nowrap;
+        }
+        th {
+            white-space: normal;
+            vertical-align: bottom;
+        }
+        th:first-child,
+        td:first-child {
+            text-align: left;
         }
     }
     .qcc-warn {

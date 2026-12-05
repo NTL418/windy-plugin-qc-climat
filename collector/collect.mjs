@@ -1,48 +1,35 @@
 #!/usr/bin/env node
 // Point d'entrée : node collector/collect.mjs
-// Lance le collecteur avec le vrai réseau. À exécuter dans GitHub Actions.
+// Télécharge le GeoJSON des 24 dernières heures et produit docs/stations.json.
 
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFile, writeFile } from 'node:fs/promises';
 
-import { run } from './run.mjs';
+import { buildOutput } from './lib.mjs';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SOURCE_URL =
+    'https://stqc380donopppdtce01.blob.core.windows.net/donnees-ouvertes/Climat/Observations/Recentes/Horaire/GEOJSON/Horaire_GROUPER_24h.geojson';
 
-/** Décode selon l'en-tête Content-Type ; sinon UTF-8 strict, puis windows-1252. */
-function decode(buffer, contentType) {
-    const charset = /charset=([^;\s]+)/i.exec(contentType || '')?.[1];
-    if (charset) {
-        try {
-            return new TextDecoder(charset).decode(buffer);
-        } catch {
-            /* charset inconnu : on essaie la suite */
-        }
-    }
-    try {
-        return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
-    } catch {
-        return new TextDecoder('windows-1252').decode(buffer);
-    }
+/** En dessous de ce nombre de stations, le fichier est jugé suspect et on garde l'ancien. */
+const MIN_STATIONS = 100;
+
+const outFile = new URL('../docs/stations.json', import.meta.url);
+const idsFile = new URL('./station-ids.json', import.meta.url);
+
+const res = await fetch(SOURCE_URL, { signal: AbortSignal.timeout(120_000) });
+if (!res.ok) throw new Error(`HTTP ${res.status} pour ${SOURCE_URL}`);
+
+const ids = new Set(Object.keys(JSON.parse(await readFile(idsFile, 'utf8'))));
+const output = buildOutput(await res.json(), ids, new Date().toISOString());
+if (output.stations.length < MIN_STATIONS) {
+    throw new Error(`Seulement ${output.stations.length} stations : fichier non remplacé.`);
 }
 
-async function fetchText(url) {
-    const res = await fetch(url, {
-        headers: { 'User-Agent': 'windy-plugin-qc-climat (usage personnel, GitHub Actions)' },
-        signal: AbortSignal.timeout(30_000),
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status} pour ${url}`);
-    return decode(await res.arrayBuffer(), res.headers.get('content-type'));
-}
-
-try {
-    await run({
-        fetchText,
-        dataDir: path.join(root, 'data'),
-        outFile: path.join(root, 'docs', 'stations.json'),
-        debugDir: path.join(root, 'tmp'),
-    });
-} catch (err) {
-    console.error(`ERREUR : ${err.message}`);
-    process.exit(1);
+// On n'écrit pas si seule l'heure de génération change.
+const strip = o => JSON.stringify({ ...o, generatedAt: undefined });
+const previous = await readFile(outFile, 'utf8').then(JSON.parse, () => null);
+if (previous && strip(previous) === strip(output)) {
+    console.log('Rien de nouveau.');
+} else {
+    await writeFile(outFile, `${JSON.stringify(output)}\n`);
+    console.log(`${output.stations.length} stations, données jusqu'au ${output.windowEnd} (HNE).`);
 }

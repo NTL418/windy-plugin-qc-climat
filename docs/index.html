@@ -20,7 +20,7 @@
             .then(r => r.json())
             .then(d => {
                 document.getElementById('status').textContent =
-                    `Dernière journée complète : ${d.lastCompleteDay} · ${d.stations.length} stations · mis à jour le ${d.generatedAt}`;
+                    `Dernière mesure : ${d.windowEnd} (HNE) · ${d.stations.length} stations · mis à jour le ${d.generatedAt}`;
             })
             .catch(() => {
                 document.getElementById('status').textContent = 'Le fichier de données n’existe pas encore (le premier passage du workflow le créera).';

@@ -1,12 +1,15 @@
 // Logique pure du plugin (pas de DOM, pas de Windy) : testable avec Node.
 
-export type VarKey = 'precip24' | 'precipYear' | 'snowDepth' | 'tmax' | 'tmin';
+export type VarKey = 'tmax' | 'tmin' | 'tmoy' | 'precip' | 'rain' | 'snow' | 'snowDepth';
+export type HourKey = 't' | 'p' | 'n' | 's';
 
-export interface StationFlags {
-    x?: string;
-    n?: string;
-    p?: string;
-    s?: string;
+export interface HourRow {
+    h: string;
+    t?: number;
+    p?: number;
+    n?: number;
+    s?: number;
+    q?: HourKey[];
 }
 
 export interface Station {
@@ -17,21 +20,22 @@ export interface Station {
     alt?: number;
     tmax?: number;
     tmin?: number;
-    precip24?: number;
+    tmoy?: number;
+    precip?: number;
+    rain?: number;
+    snow?: number;
     snowDepth?: number;
-    precipYear?: number;
-    yearMissing?: number;
-    yearFlagged?: number;
-    flags?: StationFlags;
+    /** Valeurs à marquer d'un astérisque. */
+    q?: VarKey[];
+    /** De la plus récente à la plus ancienne. */
+    hours: HourRow[];
 }
 
 export interface Dataset {
     schema: number;
     generatedAt: string;
-    lastCompleteDay: string;
-    yearStart: string;
-    yearDays: number;
-    notice?: string;
+    /** Fin de la fenêtre de 24 h, en heure normale de l'Est : AAAA-MM-JJThh:mm */
+    windowEnd: string;
     stations: Station[];
 }
 
@@ -41,81 +45,50 @@ export interface VarInfo {
     chip: string;
     unit: string;
     decimals: number;
-    flagKey: keyof StationFlags | null;
     /** Arrêts de l'échelle de couleurs : [valeur, couleur hex]. */
     stops: [number, string][];
 }
 
+const TEMP_STOPS: [number, string][] = [
+        [-30, '#4b2e83'],
+        [-20, '#2f5fc4'],
+        [-10, '#4aa3df'],
+        [-2, '#b9e3f5'],
+        [0, '#f4f4f4'],
+        [2, '#ffe08a'],
+        [10, '#fca64b'],
+        [20, '#e8553a'],
+        [30, '#9c1b2e'],
+    ];
+
+const PRECIP_STOPS: [number, string][] = [
+        [0, '#e8eef5'],
+        [1, '#b7d4ea'],
+        [5, '#6fa8d6'],
+        [10, '#3a7fc0'],
+        [25, '#2455a4'],
+        [50, '#2a2f7a'],
+        [100, '#4b1d6b'],
+    ];
+
+/** Du blanc (0 cm) au bleu foncé (100 cm). */
+const SNOW_DEPTH_STOPS: [number, string][] = [
+    [0, '#ffffff'],
+    [10, '#c6dbef'],
+    [25, '#9ecae1'],
+    [50, '#4292c6'],
+    [75, '#2171b5'],
+    [100, '#08306b'],
+];
+
 export const VARIABLES: VarInfo[] = [
-    {
-        key: 'precip24',
-        label: 'Précipitations des dernières 24 h',
-        chip: 'Précip. 24 h',
-        unit: 'mm',
-        decimals: 1,
-        flagKey: 'p',
-        stops: [
-            [0, '#e8eef5'],
-            [1, '#b7d4ea'],
-            [5, '#6fa8d6'],
-            [10, '#3a7fc0'],
-            [25, '#2455a4'],
-            [50, '#2a2f7a'],
-            [100, '#4b1d6b'],
-        ],
-    },
-    {
-        key: 'precipYear',
-        label: 'Précipitations totales depuis le 1er janvier',
-        chip: 'Cumul annuel',
-        unit: 'mm',
-        decimals: 0,
-        flagKey: null,
-        stops: [
-            [0, '#e8eef5'],
-            [300, '#b7d4ea'],
-            [600, '#6fa8d6'],
-            [900, '#3a7fc0'],
-            [1200, '#2455a4'],
-            [1600, '#2a2f7a'],
-            [2200, '#4b1d6b'],
-        ],
-    },
-    {
-        key: 'snowDepth',
-        label: 'Épaisseur de neige au sol',
-        chip: 'Neige au sol',
-        unit: 'cm',
-        decimals: 0,
-        flagKey: 's',
-        stops: [
-            [0, '#f2f2f2'],
-            [1, '#d6ecf5'],
-            [10, '#9fd0e8'],
-            [30, '#5fa8d3'],
-            [60, '#3a7fc0'],
-            [100, '#2f55a8'],
-            [200, '#4b1d6b'],
-        ],
-    },
     {
         key: 'tmax',
         label: 'Température maximale (24 h)',
         chip: 'Temp. max',
         unit: '°C',
         decimals: 1,
-        flagKey: 'x',
-        stops: [
-            [-30, '#4b2e83'],
-            [-20, '#2f5fc4'],
-            [-10, '#4aa3df'],
-            [-2, '#b9e3f5'],
-            [0, '#f4f4f4'],
-            [2, '#ffe08a'],
-            [10, '#fca64b'],
-            [20, '#e8553a'],
-            [30, '#9c1b2e'],
-        ],
+        stops: TEMP_STOPS,
     },
     {
         key: 'tmin',
@@ -123,18 +96,47 @@ export const VARIABLES: VarInfo[] = [
         chip: 'Temp. min',
         unit: '°C',
         decimals: 1,
-        flagKey: 'n',
-        stops: [
-            [-30, '#4b2e83'],
-            [-20, '#2f5fc4'],
-            [-10, '#4aa3df'],
-            [-2, '#b9e3f5'],
-            [0, '#f4f4f4'],
-            [2, '#ffe08a'],
-            [10, '#fca64b'],
-            [20, '#e8553a'],
-            [30, '#9c1b2e'],
-        ],
+        stops: TEMP_STOPS,
+    },
+    {
+        key: 'tmoy',
+        label: 'Température moyenne (24 h)',
+        chip: 'Temp. moy.',
+        unit: '°C',
+        decimals: 1,
+        stops: TEMP_STOPS,
+    },
+    {
+        key: 'precip',
+        label: 'Précipitation totale (24 h)',
+        chip: 'Précip.',
+        unit: 'mm',
+        decimals: 1,
+        stops: PRECIP_STOPS,
+    },
+    {
+        key: 'rain',
+        label: 'Pluie (24 h)',
+        chip: 'Pluie',
+        unit: 'mm',
+        decimals: 1,
+        stops: PRECIP_STOPS,
+    },
+    {
+        key: 'snow',
+        label: 'Neige estimée (24 h)',
+        chip: 'Neige',
+        unit: 'cm',
+        decimals: 1,
+        stops: PRECIP_STOPS,
+    },
+    {
+        key: 'snowDepth',
+        label: 'Neige au sol (dernière mesure)',
+        chip: 'Neige au sol',
+        unit: 'cm',
+        decimals: 0,
+        stops: SNOW_DEPTH_STOPS,
     },
 ];
 
@@ -144,23 +146,15 @@ export const varInfo = (key: VarKey): VarInfo => {
     return info;
 };
 
-/** Statuts du ministère qui rendent une valeur moins fiable : incomplet, estimé, douteux, forcé, inconnu. */
-const QUESTIONABLE = /[IEKDFQ]/;
-
 export function getValue(st: Station, key: VarKey): number | null {
     const v = st[key];
     return typeof v === 'number' && Number.isFinite(v) ? v : null;
 }
 
 /** Vrai si la valeur affichée doit porter un astérisque. */
-export function isQuestionable(st: Station, key: VarKey): boolean {
-    if (key === 'precipYear') return (st.yearMissing ?? 0) > 0 || (st.yearFlagged ?? 0) > 0;
-    const fk = varInfo(key).flagKey;
-    const flag = fk ? st.flags?.[fk] : undefined;
-    return !!flag && QUESTIONABLE.test(flag);
-}
+export const isQuestionable = (st: Station, key: VarKey): boolean => !!st.q?.includes(key);
 
-// Format français : virgule décimale, espace fine avant l'unité non nécessaire ici.
+// Format français : virgule décimale.
 export function formatNumber(v: number, decimals: number): string {
     const rounded = Number(v.toFixed(decimals));
     // Évite « -0,0 »
@@ -175,6 +169,14 @@ export function formatValue(st: Station, key: VarKey, withUnit = false): string 
     const s = formatNumber(v, info.decimals) + (isQuestionable(st, key) ? '*' : '');
     return withUnit ? `${s} ${info.unit}` : s;
 }
+
+/** Cellule du tableau horaire. */
+export function formatHour(row: HourRow, key: HourKey): string {
+    const v = row[key];
+    if (v === undefined) return '—';
+    return formatNumber(v, key === 's' ? 0 : 1) + (row.q?.includes(key) ? '*' : '');
+}
+
 
 // ---------------------------------------------------------------------------
 // Couleurs
@@ -227,36 +229,28 @@ export function legendBounds(key: VarKey): { min: string; max: string } {
     const { stops, unit } = varInfo(key);
     return { min: `${stops[0][0]}`, max: `${stops[stops.length - 1][0]}+ ${unit}` };
 }
-
 // ---------------------------------------------------------------------------
-// Dates (jour climatologique : 08h01 -> 08h00 HNE, HNE = UTC-5 toute l'année)
+// Dates (heure normale de l'Est, UTC-5 toute l'année)
 // ---------------------------------------------------------------------------
 
 const MONTHS_ABBR = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 
-export function addDays(iso: string, n: number): string {
-    const d = new Date(`${iso}T00:00:00Z`);
-    d.setUTCDate(d.getUTCDate() + n);
-    return d.toISOString().slice(0, 10);
+/** "2026-12-05T13:00" -> "5 déc. 13 h" */
+export function hourLabel(t: string): string {
+    const month = Number(t.slice(5, 7));
+    const day = Number(t.slice(8, 10));
+    return `${day === 1 ? '1er' : day} ${MONTHS_ABBR[month - 1]} ${Number(t.slice(11, 13))} h`;
 }
 
-export function lastCompleteDay(nowMs: number): string {
-    return addDays(new Date(nowMs - 13 * 3600 * 1000).toISOString().slice(0, 10), -1);
+/** « 4 déc. 13 h → 5 déc. 13 h » */
+export function windowLabel(windowEnd: string): string {
+    const start = new Date(Date.parse(`${windowEnd}:00Z`) - 24 * 3600 * 1000).toISOString().slice(0, 16);
+    return `${hourLabel(start)} → ${hourLabel(windowEnd)}`;
 }
 
-export function shortDate(iso: string): string {
-    const [, m, d] = iso.split('-').map(Number);
-    return `${d === 1 ? '1er' : d} ${MONTHS_ABBR[m - 1]}`;
-}
-
-/** « 30 nov. 08 h → 1er déc. 08 h » */
-export function windowLabel(lastDay: string): string {
-    return `${shortDate(lastDay)} 08 h → ${shortDate(addDays(lastDay, 1))} 08 h`;
-}
-
-/** Les données ont plus d'un jour de retard sur ce qu'on attend. */
+/** Les données ont plus de 3 heures de retard. */
 export function isStale(ds: Dataset, nowMs: number): boolean {
-    return ds.lastCompleteDay < addDays(lastCompleteDay(nowMs), -1);
+    return nowMs - Date.parse(`${ds.windowEnd}:00-05:00`) > 3 * 3600 * 1000;
 }
 
 // ---------------------------------------------------------------------------
@@ -277,29 +271,20 @@ export function markerHtml(st: Station, key: VarKey, showValue: boolean): string
 }
 
 export function popupHtml(st: Station, ds: Dataset): string {
-    const row = (label: string, key: VarKey, extra = ''): string => {
-        const text = formatValue(st, key, true);
-        return `<tr><td class="qcc-l">${label}</td><td class="qcc-v">${text ? escapeHtml(text) : '—'}${extra}</td></tr>`;
-    };
-
-    const missing = st.yearMissing ?? 0;
-    const yearNote = missing > 0 ? `<div class="qcc-note">${missing} jour${missing > 1 ? 's' : ''} sans donnée depuis le ${shortDate(ds.yearStart)}</div>` : '';
-
-    const anyFlag = (['precip24', 'precipYear', 'snowDepth', 'tmax', 'tmin'] as VarKey[]).some(k => getValue(st, k) !== null && isQuestionable(st, k));
+    const rows = VARIABLES.map(v => {
+        const text = formatValue(st, v.key, true);
+        return `<tr><td class="qcc-l">${v.chip}</td><td class="qcc-v">${text ? escapeHtml(text) : '—'}</td></tr>`;
+    }).join('\n');
 
     return `<div class="qcc-popup">
 <div class="qcc-title">${escapeHtml(st.name)}</div>
 <div class="qcc-sub">${st.alt !== undefined ? `${Math.round(st.alt)} m · ` : ''}station ${escapeHtml(st.id)}</div>
-<div class="qcc-sub">Journée du ${escapeHtml(windowLabel(ds.lastCompleteDay))} (HNE)</div>
+<div class="qcc-sub">${escapeHtml(windowLabel(ds.windowEnd))} (HNE)</div>
 <table>
-${row('Précip. 24 h', 'precip24')}
-${row('Temp. max', 'tmax')}
-${row('Temp. min', 'tmin')}
-${row('Neige au sol', 'snowDepth')}
-${row(`Cumul depuis le ${shortDate(ds.yearStart)}`, 'precipYear')}
+${rows}
 </table>
-${yearNote}
-${anyFlag ? '<div class="qcc-note">* donnée incomplète, estimée ou douteuse</div>' : ''}
-<div class="qcc-note">Données non officielles — MELCCFP</div>
+${st.q?.length ? '<div class="qcc-note">* donnée incomplète, estimée ou forcée</div>' : ''}
+<div class="qcc-note">Neige estimée : 1 mm d’eau = 1 cm</div>
+<div class="qcc-note">Données préliminaires — MELCCFP</div>
 </div>`;
 }
