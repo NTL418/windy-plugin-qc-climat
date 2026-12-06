@@ -75,7 +75,13 @@ function hourRow(r) {
  * @param ids Set des numéros de station à conserver
  */
 export function buildOutput(geojson, ids, generatedAt) {
-    const all = geojson.features.map(f => ({ ...f.properties, time: normalizeTime(f.properties.DATE_RECUEILLIE) }));
+    // La position est dans la géométrie GeoJSON ([longitude, latitude]), pas dans les propriétés.
+    const all = geojson.features.map(f => ({
+        ...f.properties,
+        lon: f.geometry?.coordinates?.[0],
+        lat: f.geometry?.coordinates?.[1],
+        time: normalizeTime(f.properties.DATE_RECUEILLIE),
+    }));
     if (!all.length) throw new Error('Le fichier GeoJSON est vide.');
 
     // La fenêtre de 24 h se termine à l'heure la plus récente du fichier.
@@ -84,7 +90,7 @@ export function buildOutput(geojson, ids, generatedAt) {
 
     const byStation = new Map();
     for (const r of all) {
-        if (!ids.has(r.NO_STATION) || !(toMs(r.time) > start)) continue;
+        if (!ids.has(r.NO_STATION) || !(toMs(r.time) > start) || !isNum(r.lat) || !isNum(r.lon)) continue;
         if (!byStation.has(r.NO_STATION)) byStation.set(r.NO_STATION, []);
         byStation.get(r.NO_STATION).push(r);
     }
@@ -96,8 +102,8 @@ export function buildOutput(geojson, ids, generatedAt) {
         stations.push({
             id,
             name: last.NOM_STATION,
-            lat: last.LATITUDE,
-            lon: last.LONGITUDE,
+            lat: last.lat,
+            lon: last.lon,
             alt: last.ALTITUDE,
             ...summarize(rows),
             hours: rows.map(hourRow),

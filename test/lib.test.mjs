@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import { buildOutput } from '../collector/lib.mjs';
 
 const feature = (id, time, values = {}) => ({
-    properties: { NO_STATION: id, NOM_STATION: `Station ${id}`, DATE_RECUEILLIE: time, LATITUDE: 47, LONGITUDE: -71, ALTITUDE: 100, ...values },
+    properties: { NO_STATION: id, NOM_STATION: `Station ${id}`, DATE_RECUEILLIE: time, ALTITUDE: 100, ...values },
+    geometry: { type: 'Point', coordinates: [-71, 47] },
 });
 const hour = i => new Date(Date.UTC(2026, 11, 4, 13 + i)).toISOString().slice(0, 19).replace('T', ' ');
 
@@ -23,6 +24,7 @@ test('résumé sur 24 heures', () => {
     );
     const out = buildOutput({ features }, new Set(['A']), 'x');
     const [st] = out.stations;
+    assert.deepEqual([st.lat, st.lon], [47, -71]);
     assert.equal(out.windowEnd, '2026-12-05T13:00');
     assert.equal(st.hours.length, 24);
     assert.equal(st.hours[0].h, '2026-12-05T13:00');
