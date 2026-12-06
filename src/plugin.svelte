@@ -181,9 +181,25 @@
         }
     };
 
+    /**
+     * Ferme la fenêtre de station et indique si elle était encore ouverte.
+     * La carte de Windy lève une erreur si on retire une fenêtre déjà fermée.
+     */
+    const closePopup = (): boolean => {
+        const current = popup;
+        popup = null;
+        if (!current) return false;
+        try {
+            current.remove();
+            return true;
+        } catch {
+            return false;
+        }
+    };
+
     const openPopup = (entry: Entry) => {
         if (!dataset) return;
-        popup?.remove();
+        closePopup();
         const { station } = entry;
         detail = station;
         popup = new L.Popup({ autoClose: false, closeOnClick: false, maxWidth: 260 })
@@ -193,8 +209,7 @@
     };
 
     const removeMarkers = () => {
-        popup?.remove();
-        popup = null;
+        closePopup();
         for (const e of entries) {
             e.marker?.remove();
             e.marker = null;
@@ -257,7 +272,7 @@
             // Rien de neuf : on ne redessine pas.
             if (ds.generatedAt === dataset?.generatedAt) return;
 
-            const popupWasOpen = !!popup && map.hasLayer(popup);
+            const popupWasOpen = closePopup();
             removeMarkers();
             dataset = ds;
             entries = ds.stations.map(station => ({ station, marker: null, html: null }));
