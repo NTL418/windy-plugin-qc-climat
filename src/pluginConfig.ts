@@ -7,7 +7,7 @@ const config: ExternalPluginConfig = {
     title: 'Climat Québec',
     description:
         'Observations des stations du ministère de l’Environnement du Québec : températures, précipitations, pluie, neige et neige au sol des 24 dernières heures.',
-    author: 'NTL',
+    author: 'NTL418',
     repository: 'https://github.com/NTL418/windy-plugin-qc-climat',
     desktopUI: 'rhpane',
     mobileUI: 'small',
