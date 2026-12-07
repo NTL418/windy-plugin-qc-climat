@@ -278,7 +278,7 @@ export function popupHtml(st: Station, ds: Dataset): string {
 
     return `<div class="qcc-popup">
 <div class="qcc-title">${escapeHtml(st.name)}</div>
-<div class="qcc-sub">${st.alt !== undefined ? `${Math.round(st.alt)} m · ` : ''}station ${escapeHtml(st.id)}</div>
+<div class="qcc-sub">${st.alt !== undefined ? `<b>${Math.round(st.alt)} m</b> · ` : ''}station ${escapeHtml(st.id)}</div>
 <div class="qcc-sub">${escapeHtml(windowLabel(ds.windowEnd))} (HNE)</div>
 <table>
 ${rows}
