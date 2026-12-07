@@ -2,7 +2,7 @@ import type { ExternalPluginConfig } from '@windy/interfaces';
 
 const config: ExternalPluginConfig = {
     name: 'windy-plugin-qc-climat',
-    version: '0.2.0',
+    version: '0.2.1',
     icon: '🌨️',
     title: 'Climat Québec',
     description:
