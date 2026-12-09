@@ -49,36 +49,72 @@ export interface VarInfo {
     stops: [number, string][];
 }
 
-const TEMP_STOPS: [number, string][] = [
-        [-30, '#4b2e83'],
-        [-20, '#2f5fc4'],
-        [-10, '#4aa3df'],
-        [-2, '#b9e3f5'],
-        [0, '#f4f4f4'],
-        [2, '#ffe08a'],
-        [10, '#fca64b'],
-        [20, '#e8553a'],
-        [30, '#9c1b2e'],
-    ];
+/** Température maximale : du rose pâle au rouge foncé. */
+const TMAX_STOPS: [number, string][] = [
+    [-30, '#fde0dd'],
+    [0, '#fcae91'],
+    [15, '#fb6a4a'],
+    [25, '#de2d26'],
+    [30, '#99000d'],
+];
+
+/** Température minimale : du bleu foncé (froid) au bleu pâle. */
+const TMIN_STOPS: [number, string][] = [
+    [-30, '#08306b'],
+    [-15, '#2171b5'],
+    [0, '#6baed6'],
+    [15, '#c6dbef'],
+    [30, '#eff3ff'],
+];
+
+/** Température moyenne : bleu sous 0 °C, rouge au-dessus, 0 °C au centre. */
+const TMOY_STOPS: [number, string][] = [
+    [-30, '#08306b'],
+    [-15, '#4292c6'],
+    [0, '#f7f7f7'],
+    [15, '#fc8d59'],
+    [30, '#99000d'],
+];
 
 const PRECIP_STOPS: [number, string][] = [
-        [0, '#e8eef5'],
-        [1, '#b7d4ea'],
-        [5, '#6fa8d6'],
-        [10, '#3a7fc0'],
-        [25, '#2455a4'],
-        [50, '#2a2f7a'],
-        [100, '#4b1d6b'],
-    ];
+    [0, '#e8eef5'],
+    [1, '#b7d4ea'],
+    [5, '#6fa8d6'],
+    [10, '#3a7fc0'],
+    [25, '#2455a4'],
+    [50, '#2a2f7a'],
+    [100, '#4b1d6b'],
+];
 
-/** Du blanc (0 cm) au bleu foncé (100 cm). */
+/** Pluie : du vert pâle au vert foncé. */
+const RAIN_STOPS: [number, string][] = [
+    [0, '#e5f5e0'],
+    [1, '#c7e9c0'],
+    [5, '#a1d99b'],
+    [10, '#74c476'],
+    [25, '#31a354'],
+    [50, '#006d2c'],
+    [100, '#00441b'],
+];
+
+/** Neige estimée : du mauve très pâle au mauve foncé. */
+const SNOW_STOPS: [number, string][] = [
+    [0, '#f6f0fa'],
+    [1, '#e3d3f0'],
+    [5, '#c8a9e0'],
+    [10, '#a67cc9'],
+    [25, '#7e4fa8'],
+    [50, '#582a82'],
+    [100, '#2e0f4f'],
+];
+
+/** Du gris foncé (0 cm) au blanc (100 cm). */
 const SNOW_DEPTH_STOPS: [number, string][] = [
-    [0, '#ffffff'],
-    [10, '#c6dbef'],
-    [25, '#9ecae1'],
-    [50, '#4292c6'],
-    [75, '#2171b5'],
-    [100, '#08306b'],
+    [0, '#4d4d4d'],
+    [10, '#7a7a7a'],
+    [25, '#a3a3a3'],
+    [50, '#cfcfcf'],
+    [100, '#ffffff'],
 ];
 
 export const VARIABLES: VarInfo[] = [
@@ -88,7 +124,7 @@ export const VARIABLES: VarInfo[] = [
         chip: 'Temp. max',
         unit: '°C',
         decimals: 1,
-        stops: TEMP_STOPS,
+        stops: TMAX_STOPS,
     },
     {
         key: 'tmin',
@@ -96,7 +132,7 @@ export const VARIABLES: VarInfo[] = [
         chip: 'Temp. min',
         unit: '°C',
         decimals: 1,
-        stops: TEMP_STOPS,
+        stops: TMIN_STOPS,
     },
     {
         key: 'tmoy',
@@ -104,7 +140,7 @@ export const VARIABLES: VarInfo[] = [
         chip: 'Temp. moy.',
         unit: '°C',
         decimals: 1,
-        stops: TEMP_STOPS,
+        stops: TMOY_STOPS,
     },
     {
         key: 'precip',
@@ -120,7 +156,7 @@ export const VARIABLES: VarInfo[] = [
         chip: 'Pluie',
         unit: 'mm',
         decimals: 1,
-        stops: PRECIP_STOPS,
+        stops: RAIN_STOPS,
     },
     {
         key: 'snow',
@@ -128,7 +164,7 @@ export const VARIABLES: VarInfo[] = [
         chip: 'Neige',
         unit: 'cm',
         decimals: 1,
-        stops: PRECIP_STOPS,
+        stops: SNOW_STOPS,
     },
     {
         key: 'snowDepth',

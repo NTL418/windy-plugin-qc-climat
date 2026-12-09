@@ -14,9 +14,16 @@ test('formats', () => {
     assert.equal(windowLabel(ds.windowEnd), '4 déc. 13 h → 5 déc. 13 h');
 });
 
-test('couleurs de la neige au sol : blanc à bleu foncé', () => {
-    assert.equal(colorFor(0, 'snowDepth').bg, 'rgb(255, 255, 255)');
-    assert.equal(colorFor(100, 'snowDepth').bg, 'rgb(8, 48, 107)');
+test('couleurs de la neige au sol : gris foncé à blanc', () => {
+    assert.equal(colorFor(0, 'snowDepth').bg, 'rgb(77, 77, 77)');
+    assert.equal(colorFor(100, 'snowDepth').bg, 'rgb(255, 255, 255)');
+});
+
+test('chaque variable a sa propre échelle', () => {
+    const keys = ['tmax', 'tmin', 'tmoy', 'precip', 'rain', 'snow', 'snowDepth'];
+    const at = k => colorFor(10, k).bg;
+    assert.equal(new Set(keys.map(at)).size, keys.length);
+    assert.equal(colorFor(0, 'tmoy').bg, 'rgb(247, 247, 247)');
 });
 
 test('marqueurs, popup et retard', () => {
