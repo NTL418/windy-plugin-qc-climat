@@ -56,6 +56,16 @@ function summarize(rows) {
     return out;
 }
 
+/** Dernière lecture de vent : vitesse (VVIT), vitesse maximale (VVIT_MAX) et direction (VDIR) de la même heure. */
+function lastWind(rows) {
+    const r = rows.find(row => isNum(row.VVIT));
+    if (!r) return undefined;
+    const wind = { h: r.time, v: r.VVIT };
+    if (isNum(r.VVIT_MAX)) wind.x = r.VVIT_MAX;
+    if (isNum(r.VDIR)) wind.d = r.VDIR;
+    return wind;
+}
+
 /** Une ligne du tableau horaire. */
 function hourRow(r) {
     const out = { h: r.time };
@@ -67,6 +77,8 @@ function hourRow(r) {
         if (QUESTIONABLE.has(r[`${field}_CS`])) q.push(short);
     }
     if (q.length) out.q = q;
+    if (isNum(r.VVIT)) out.w = r.VVIT;
+    if (isNum(r.VDIR)) out.d = r.VDIR;
     return out;
 }
 
@@ -106,6 +118,7 @@ export function buildOutput(geojson, ids, generatedAt) {
             lon: last.lon,
             alt: last.ALTITUDE,
             ...summarize(rows),
+            wind: lastWind(rows),
             hours: rows.map(hourRow),
         });
     }

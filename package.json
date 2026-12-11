@@ -1,6 +1,6 @@
 {
-    "name": "windy-plugin-qc-climat",
-    "version": "0.2.3",
+    "name": "windy-plugin-obs-meteo-qc",
+    "version": "0.2.4",
     "description": "Observations climatiques du Québec (températures, précipitations, neige) sur la carte de Windy.",
     "main": "dist/plugin.min.js",
     "type": "module",

@@ -1,16 +1,20 @@
-# Observations météo Qc
+# Stations météo Qc
 
 **Les observations des stations météo du Québec, sur la carte de [Windy](https://www.windy.com).** Le plugin affiche
 les mesures des 24 dernières heures du Réseau de surveillance du climat du Québec (RSCQ) : température, précipitation,
-pluie, neige et neige au sol. Chaque variable a sa propre échelle de couleur, et un clic sur une station ouvre son
+pluie, neige et neige au sol. Les couleurs suivent la variable choisie, et un clic sur une station ouvre son
 résumé et son détail heure par heure.
 
 ## Fonctionnalités
 
 - **Une variable à la fois sur la carte**, choisie dans le panneau : température maximale, minimale et moyenne,
-  précipitation totale, pluie, neige estimée et neige au sol.
-- **Une échelle de couleur par variable**, reprise dans la légende du panneau, pour savoir d'un coup d'œil quelle
-  variable la carte affiche.
+  précipitation totale, pluie, neige estimée, neige au sol et vent.
+- **Des échelles de couleur adaptées à chaque variable**, reprises dans la légende du panneau : les températures du bleu
+  au rouge ; la précipitation, la pluie, la neige et la neige au sol selon les classes de l'échelle du RSCQ.
+- **Le vent** : la puce « Vent » colore chaque station selon la classe de vitesse de l'OGRS 2024 (calme, léger, modéré,
+  fort, extrême), avec une flèche qui indique le sens du déplacement du vent. La carte montre la dernière mesure
+  horaire ; la fenêtre de la station donne la vitesse moyenne, la vitesse maximale et la direction d'où vient le vent
+  (8 points cardinaux).
 - **Un point par station** à l'échelle de la province, qui devient une pastille avec la valeur en zoomant.
 - **Un résumé de 24 heures** dans la fenêtre de la station : nom, altitude, numéro de station et toutes les variables.
 - **Le détail heure par heure** dans le panneau, pour la station consultée (ordinateur).
@@ -27,7 +31,7 @@ Une fois installé, il s'ouvre depuis le menu de Windy.
 ## Comment ça marche
 
 ```
-GeoJSON 24 h (Données Québec) ──► GitHub Actions (chaque heure, à :30) ──► docs/stations.json
+GeoJSON 24 h (Données Québec) ──► GitHub Actions (chaque heure, à :25) ──► docs/stations.json
                                                                              │ GitHub Pages
                                                                              ▼
                                                                      plugin Windy (navigateur)
@@ -35,7 +39,8 @@ GeoJSON 24 h (Données Québec) ──► GitHub Actions (chaque heure, à :30) 
 
 Le navigateur ne peut pas lire le fichier de Données Québec directement (le serveur n'envoie pas les en-têtes CORS).
 Une tâche GitHub Actions le lit chaque heure, calcule les résumés et publie `docs/stations.json`, que le plugin
-charge ensuite et rafraîchit toutes les 10 minutes. GitHub peut retarder une tâche planifiée ; le plugin affiche un
+charge ensuite et rafraîchit toutes les 10 minutes. Le RSCQ publie les dernières mesures environ 20 minutes après l'heure, d'où la collecte à 25 minutes. GitHub peut
+retarder une tâche planifiée ; le plugin affiche un
 avertissement quand la dernière mesure date de plus de 3 heures.
 
 ### Règles de calcul
@@ -48,8 +53,7 @@ avertissement quand la dernière mesure date de plus de 3 heures.
 
 ### Stations
 
-La liste est fixe : `collector/station-ids.json` contient les stations ayant transmis une neige au sol entre le
-5 novembre et le 5 décembre 2026, plus six stations ajoutées. Une station sans donnée depuis 24 heures n'apparaît pas.
+La liste est fixe et choisie à la main : `collector/station-ids.json` contient 190 stations. Une station sans donnée depuis 24 heures n'apparaît pas.
 
 ## Limites
 
@@ -57,6 +61,8 @@ La liste est fixe : `collector/station-ids.json` contient les stations ayant tra
 - **24 heures seulement** : le plugin n'affiche ni historique, ni cumul saisonnier ou annuel, ni prévision.
 - **Neige estimée, pas mesurée** : elle est déduite de la précipitation (1 mm = 1 cm) et ne tient pas compte de la
   densité réelle de la neige. Pour l'épaisseur réelle, consulter la neige au sol.
+- **Vent** : seule une partie des stations le mesure. Une station sans vitesse n'apparaît pas sur la puce « Vent » ;
+  sans direction (ou par vent calme), elle s'affiche sans flèche.
 - **Couverture** : seules les stations de la liste fixe sont affichées, ce qui ne représente pas tout le réseau.
 - **Mises à jour** : elles dépendent de GitHub Actions et de la publication des données par le ministère. Compter
   jusqu'à quelques heures de retard.

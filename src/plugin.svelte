@@ -14,7 +14,7 @@
         <div class="qcc-legend">
             <div class="qcc-legend__bar" style:background={legend} />
             <div class="qcc-legend__labels">
-                <span>{bounds.min}</span><span>{bounds.max}</span>
+                {#each labels as l}<span>{l}</span>{/each}
             </div>
         </div>
         <div class="qcc-status size-xs">{statusText}</div>
@@ -44,7 +44,7 @@
         <div class="qcc-legend">
             <div class="qcc-legend__bar" style:background={legend} />
             <div class="qcc-legend__labels">
-                <span>{bounds.min}</span><span>{bounds.max}</span>
+                {#each labels as l}<span>{l}</span>{/each}
             </div>
         </div>
 
@@ -68,6 +68,8 @@
                         <th>Précip. mm</th>
                         <th>Neige cm</th>
                         <th>Au sol cm</th>
+                        <th>Vent km/h</th>
+                        <th>Dir.</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -78,6 +80,8 @@
                             <td>{formatHour(row, 'p')}</td>
                             <td>{formatHour(row, 'n')}</td>
                             <td>{formatHour(row, 's')}</td>
+                            <td>{formatHour(row, 'w')}</td>
+                            <td>{formatHour(row, 'd')}</td>
                         </tr>
                     {/each}
                 </tbody>
@@ -88,6 +92,9 @@
             Cliquez sur une station pour voir le résumé et le détail horaire.<br />
             * donnée incomplète, estimée ou forcée.<br />
             Neige estimée : 1 mm d’eau = 1 cm.<br />
+            Vent (OGRS) : calme 0, léger 1–25, modéré 26–40, fort 41–60, extrême plus de 60 km/h. La flèche indique le sens
+            du déplacement du vent.<br />
+            Mesures publiées par le RSCQ environ 20 minutes après l’heure, reçues ici vers :25 (peut être retardé).<br />
             Source : RSCQ, MELCCFP (Données Québec, CC-BY 4.0). Données préliminaires.
         </div>
     </section>
@@ -107,7 +114,7 @@
         formatHour,
         hourLabel,
         isStale,
-        legendBounds,
+        legendLabels,
         legendGradient,
         markerHtml,
         popupHtml,
@@ -143,7 +150,7 @@
 
     $: info = varInfo(selected);
     $: legend = legendGradient(selected);
-    $: bounds = legendBounds(selected);
+    $: labels = legendLabels(selected);
     $: statusText = describe(status, dataset, shown);
 
     function describe(s: typeof status, ds: Dataset | null, n: number): string {
@@ -386,6 +393,14 @@
         background: transparent;
         border: none;
         text-align: center;
+    }
+    :global(.qcc-arrow) {
+        display: inline-block;
+        font-size: 14px;
+        line-height: 18px;
+    }
+    :global(.qcc-popup .qcc-wind-title) {
+        margin-top: 8px;
     }
     :global(.qcc-dot) {
         width: 12px;

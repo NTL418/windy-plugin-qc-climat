@@ -44,3 +44,20 @@ test('astérisque : valeur incomplète ou estimée, et filtre des stations', () 
     assert.equal(out.stations[0].precip, undefined);
     assert.deepEqual(out.stations[0].hours[0].q, ['s']);
 });
+
+test('vent : dernière lecture et tableau horaire', () => {
+    const features = [
+        feature('A', '2026-12-05 12:00:00', { VVIT: 10, VVIT_MAX: 20, VDIR: 90 }),
+        // Heure la plus récente sans vitesse : on prend la lecture précédente.
+        feature('A', '2026-12-05 13:00:00', {}),
+        feature('B', '2026-12-05 13:00:00', { VVIT: 0 }),
+        feature('C', '2026-12-05 13:00:00', { TMAX: 1 }),
+    ];
+    const out = buildOutput({ features }, new Set(['A', 'B', 'C']), 'x');
+    const [a, b, c] = out.stations;
+    assert.deepEqual(a.wind, { h: '2026-12-05T12:00', v: 10, x: 20, d: 90 });
+    assert.equal(a.hours[1].w, 10);
+    assert.equal(a.hours[1].d, 90);
+    assert.deepEqual(b.wind, { h: '2026-12-05T13:00', v: 0 });
+    assert.equal(c.wind, undefined);
+});

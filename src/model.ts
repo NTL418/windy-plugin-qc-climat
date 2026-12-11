@@ -1,7 +1,7 @@
 // Logique pure du plugin (pas de DOM, pas de Windy) : testable avec Node.
 
-export type VarKey = 'tmax' | 'tmin' | 'tmoy' | 'precip' | 'rain' | 'snow' | 'snowDepth';
-export type HourKey = 't' | 'p' | 'n' | 's';
+export type VarKey = 'tmax' | 'tmin' | 'tmoy' | 'precip' | 'rain' | 'snow' | 'snowDepth' | 'wind';
+export type HourKey = 't' | 'p' | 'n' | 's' | 'w' | 'd';
 
 export interface HourRow {
     h: string;
@@ -9,7 +9,22 @@ export interface HourRow {
     p?: number;
     n?: number;
     s?: number;
+    /** Vent : vitesse (km/h) et direction d'où vient le vent (degrés). */
+    w?: number;
+    d?: number;
     q?: HourKey[];
+}
+
+/** Dernière lecture de vent. */
+export interface Wind {
+    /** Heure de la mesure (HNE). */
+    h: string;
+    /** Vitesse moyenne, km/h. */
+    v: number;
+    /** Vitesse maximale, km/h. */
+    x?: number;
+    /** Direction d'où vient le vent, degrés. */
+    d?: number;
 }
 
 export interface Station {
@@ -25,6 +40,7 @@ export interface Station {
     rain?: number;
     snow?: number;
     snowDepth?: number;
+    wind?: Wind;
     /** Valeurs à marquer d'un astérisque. */
     q?: VarKey[];
     /** De la plus récente à la plus ancienne. */
@@ -47,27 +63,13 @@ export interface VarInfo {
     decimals: number;
     /** Arrêts de l'échelle de couleurs : [valeur, couleur hex]. */
     stops: [number, string][];
+    /** Échelle par classes (comme le RSCQ) : chaque arrêt est le début d'une classe de couleur unie. */
+    classes?: boolean;
+    /** Étiquettes de la légende, si elles diffèrent des bornes. */
+    labels?: string[];
 }
 
-/** Température maximale : du rose pâle au rouge foncé. */
-const TMAX_STOPS: [number, string][] = [
-    [-30, '#fde0dd'],
-    [0, '#fcae91'],
-    [15, '#fb6a4a'],
-    [25, '#de2d26'],
-    [30, '#99000d'],
-];
-
-/** Température minimale : du bleu foncé (froid) au bleu pâle. */
-const TMIN_STOPS: [number, string][] = [
-    [-30, '#08306b'],
-    [-15, '#2171b5'],
-    [0, '#6baed6'],
-    [15, '#c6dbef'],
-    [30, '#eff3ff'],
-];
-
-/** Température moyenne : bleu sous 0 °C, rouge au-dessus, 0 °C au centre. */
+/** Températures (max, min et moyenne) : bleu sous 0 °C, rouge au-dessus, 0 °C au centre. */
 const TMOY_STOPS: [number, string][] = [
     [-30, '#08306b'],
     [-15, '#4292c6'],
@@ -76,45 +78,28 @@ const TMOY_STOPS: [number, string][] = [
     [30, '#99000d'],
 ];
 
-const PRECIP_STOPS: [number, string][] = [
-    [0, '#e8eef5'],
-    [1, '#b7d4ea'],
-    [5, '#6fa8d6'],
-    [10, '#3a7fc0'],
-    [25, '#2455a4'],
-    [50, '#2a2f7a'],
-    [100, '#4b1d6b'],
+/** Précipitation, pluie (mm), neige et neige au sol (cm) : mêmes classes que l'échelle du RSCQ. Moins de 0,2 mm = classe grise (« =0 »). */
+const RSCQ_STOPS: [number, string][] = [
+    [0, '#e6e6e6'],
+    [0.2, '#c5ee6e'],
+    [2, '#9fc84c'],
+    [4, '#4f9e3f'],
+    [6, '#408f80'],
+    [8, '#5b88f6'],
+    [10, '#4060f4'],
+    [15, '#2230f0'],
+    [20, '#5c28ea'],
+    [25, '#9a2ad9'],
+    [50, '#7a20a8'],
 ];
 
-/** Pluie : du vert pâle au vert foncé. */
-const RAIN_STOPS: [number, string][] = [
-    [0, '#e5f5e0'],
-    [1, '#c7e9c0'],
-    [5, '#a1d99b'],
-    [10, '#74c476'],
-    [25, '#31a354'],
-    [50, '#006d2c'],
-    [100, '#00441b'],
-];
-
-/** Neige estimée : du mauve très pâle au mauve foncé. */
-const SNOW_STOPS: [number, string][] = [
-    [0, '#f6f0fa'],
-    [1, '#e3d3f0'],
-    [5, '#c8a9e0'],
-    [10, '#a67cc9'],
-    [25, '#7e4fa8'],
-    [50, '#582a82'],
-    [100, '#2e0f4f'],
-];
-
-/** Du gris foncé (0 cm) au blanc (100 cm). */
-const SNOW_DEPTH_STOPS: [number, string][] = [
-    [0, '#4d4d4d'],
-    [10, '#7a7a7a'],
-    [25, '#a3a3a3'],
-    [50, '#cfcfcf'],
-    [100, '#ffffff'],
+/** Classes de vent de l'OGRS 2024 (km/h) : calme 0, léger 1-25, modéré 26-40, fort 41-60, extrême > 60. */
+const WIND_STOPS: [number, string][] = [
+    [0, '#4a90d9'],
+    [0.5, '#4caf50'],
+    [25.5, '#f2d024'],
+    [40.5, '#e0392b'],
+    [60.5, '#8e44ad'],
 ];
 
 export const VARIABLES: VarInfo[] = [
@@ -124,7 +109,7 @@ export const VARIABLES: VarInfo[] = [
         chip: 'Temp. max',
         unit: '°C',
         decimals: 1,
-        stops: TMAX_STOPS,
+        stops: TMOY_STOPS,
     },
     {
         key: 'tmin',
@@ -132,7 +117,7 @@ export const VARIABLES: VarInfo[] = [
         chip: 'Temp. min',
         unit: '°C',
         decimals: 1,
-        stops: TMIN_STOPS,
+        stops: TMOY_STOPS,
     },
     {
         key: 'tmoy',
@@ -148,7 +133,8 @@ export const VARIABLES: VarInfo[] = [
         chip: 'Précip.',
         unit: 'mm',
         decimals: 1,
-        stops: PRECIP_STOPS,
+        stops: RSCQ_STOPS,
+        classes: true,
     },
     {
         key: 'rain',
@@ -156,7 +142,8 @@ export const VARIABLES: VarInfo[] = [
         chip: 'Pluie',
         unit: 'mm',
         decimals: 1,
-        stops: RAIN_STOPS,
+        stops: RSCQ_STOPS,
+        classes: true,
     },
     {
         key: 'snow',
@@ -164,7 +151,8 @@ export const VARIABLES: VarInfo[] = [
         chip: 'Neige',
         unit: 'cm',
         decimals: 1,
-        stops: SNOW_STOPS,
+        stops: RSCQ_STOPS,
+        classes: true,
     },
     {
         key: 'snowDepth',
@@ -172,7 +160,18 @@ export const VARIABLES: VarInfo[] = [
         chip: 'Neige au sol',
         unit: 'cm',
         decimals: 0,
-        stops: SNOW_DEPTH_STOPS,
+        stops: RSCQ_STOPS,
+        classes: true,
+    },
+    {
+        key: 'wind',
+        label: 'Vent (dernière mesure horaire, classes OGRS)',
+        chip: 'Vent',
+        unit: 'km/h',
+        decimals: 0,
+        stops: WIND_STOPS,
+        classes: true,
+        labels: ['Calme', 'Léger', 'Modéré', 'Fort', 'Extrême'],
     },
 ];
 
@@ -183,7 +182,7 @@ export const varInfo = (key: VarKey): VarInfo => {
 };
 
 export function getValue(st: Station, key: VarKey): number | null {
-    const v = st[key];
+    const v = key === 'wind' ? st.wind?.v : st[key];
     return typeof v === 'number' && Number.isFinite(v) ? v : null;
 }
 
@@ -206,10 +205,17 @@ export function formatValue(st: Station, key: VarKey, withUnit = false): string 
     return withUnit ? `${s} ${info.unit}` : s;
 }
 
+const CARDINALS = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+
+/** Direction d'où vient le vent, en 8 points cardinaux. */
+export const cardinal = (deg: number): string => CARDINALS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+
 /** Cellule du tableau horaire. */
 export function formatHour(row: HourRow, key: HourKey): string {
     const v = row[key];
     if (v === undefined) return '—';
+    if (key === 'd') return cardinal(v);
+    if (key === 'w') return formatNumber(v, 0);
     return formatNumber(v, key === 's' ? 0 : 1) + (row.q?.includes(key) ? '*' : '');
 }
 
@@ -223,6 +229,13 @@ const hexToRgb = (hex: string): [number, number, number] => [
     Number.parseInt(hex.slice(3, 5), 16),
     Number.parseInt(hex.slice(5, 7), 16),
 ];
+
+/** Couleur de la classe qui contient la valeur (échelle par classes). */
+export function classColor(value: number, stops: [number, string][]): [number, number, number] {
+    let hex = stops[0][1];
+    for (const [from, color] of stops) if (value >= from) hex = color;
+    return hexToRgb(hex);
+}
 
 export function colorAt(value: number, stops: [number, string][]): [number, number, number] {
     if (value <= stops[0][0]) return hexToRgb(stops[0][1]);
@@ -243,7 +256,8 @@ export function colorAt(value: number, stops: [number, string][]): [number, numb
 
 /** Fond et couleur du texte (contraste suffisant) pour une valeur. */
 export function colorFor(value: number, key: VarKey): { bg: string; fg: string } {
-    const [r, g, b] = colorAt(value, varInfo(key).stops);
+    const info = varInfo(key);
+    const [r, g, b] = info.classes ? classColor(value, info.stops) : colorAt(value, info.stops);
     const lin = (c: number) => {
         const s = c / 255;
         return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
@@ -252,18 +266,33 @@ export function colorFor(value: number, key: VarKey): { bg: string; fg: string }
     return { bg: `rgb(${r}, ${g}, ${b})`, fg: luminance > 0.35 ? '#111' : '#fff' };
 }
 
-/** Dégradé CSS de la légende. */
+/** Dégradé CSS de la légende : des blocs de largeur égale pour une échelle par classes. */
 export function legendGradient(key: VarKey): string {
-    const { stops } = varInfo(key);
+    const { stops, classes } = varInfo(key);
+    if (classes) {
+        const n = stops.length;
+        const parts = stops.map(([, c], i) => `${c} ${((i / n) * 100).toFixed(2)}% ${(((i + 1) / n) * 100).toFixed(2)}%`);
+        return `linear-gradient(to right, ${parts.join(', ')})`;
+    }
     const min = stops[0][0];
     const max = stops[stops.length - 1][0];
     const parts = stops.map(([v, c]) => `${c} ${(((v - min) / (max - min)) * 100).toFixed(1)}%`);
     return `linear-gradient(to right, ${parts.join(', ')})`;
 }
 
-export function legendBounds(key: VarKey): { min: string; max: string } {
-    const { stops, unit } = varInfo(key);
-    return { min: `${stops[0][0]}`, max: `${stops[stops.length - 1][0]}+ ${unit}` };
+/** Étiquettes sous la légende : les bornes, ou le début de chaque classe. */
+export function legendLabels(key: VarKey): string[] {
+    const { stops, unit, classes, labels } = varInfo(key);
+    if (labels) return labels;
+    const fmt = (v: number) => String(v).replace('.', ',');
+    if (classes) {
+        return stops.map(([v], i) => {
+            if (i === 0) return '0';
+            if (i === stops.length - 1) return `>${fmt(v)} ${unit}`;
+            return fmt(v);
+        });
+    }
+    return [`${stops[0][0]}`, `${stops[stops.length - 1][0]}+ ${unit}`];
 }
 // ---------------------------------------------------------------------------
 // Dates (heure normale de l'Est, UTC-5 toute l'année)
@@ -297,17 +326,37 @@ export function escapeHtml(s: string): string {
     return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 }
 
+/** Flèche dans le sens du déplacement du vent. Vide s'il n'y a pas de direction ou si le vent est calme. */
+function windArrow(wind: Wind | undefined): string {
+    if (!wind || wind.d === undefined || wind.v < 0.5) return '&nbsp;';
+    return `<span class="qcc-arrow" style="transform:rotate(${Math.round(wind.d + 180)}deg)">↑</span>`;
+}
+
 /** Cercle (zoom éloigné) ou pastille avec la valeur (zoom rapproché). */
 export function markerHtml(st: Station, key: VarKey, showValue: boolean): string | null {
     const v = getValue(st, key);
     if (v === null) return null;
     const { bg, fg } = colorFor(v, key);
     if (!showValue) return `<div class="qcc-dot" style="background:${bg}"></div>`;
+    if (key === 'wind') return `<div class="qcc-pill" style="background:${bg};color:${fg}">${windArrow(st.wind)}</div>`;
     return `<div class="qcc-pill" style="background:${bg};color:${fg}">${escapeHtml(formatValue(st, key) as string)}</div>`;
 }
 
+function windHtml(st: Station): string {
+    const w = st.wind;
+    if (!w) return '';
+    const hasDir = w.d !== undefined && w.v >= 0.5;
+    return `<div class="qcc-sub qcc-wind-title">Vent · ${escapeHtml(hourLabel(w.h))} (HNE)</div>
+<table>
+<tr><td class="qcc-l">Vitesse</td><td class="qcc-v">${formatNumber(w.v, 0)} km/h</td></tr>
+<tr><td class="qcc-l">Vitesse max.</td><td class="qcc-v">${w.x === undefined ? '—' : `${formatNumber(w.x, 0)} km/h`}</td></tr>
+<tr><td class="qcc-l">Direction</td><td class="qcc-v">${hasDir ? cardinal(w.d as number) : '—*'}</td></tr>
+</table>
+${hasDir ? '' : '<div class="qcc-note">* Pas de direction (vent calme ou donnée absente) : pas de flèche sur la carte.</div>'}`;
+}
+
 export function popupHtml(st: Station, ds: Dataset): string {
-    const rows = VARIABLES.map(v => {
+    const rows = VARIABLES.filter(v => v.key !== 'wind').map(v => {
         const text = formatValue(st, v.key, true);
         return `<tr><td class="qcc-l">${v.chip}</td><td class="qcc-v">${text ? escapeHtml(text) : '—'}</td></tr>`;
     }).join('\n');
@@ -319,6 +368,7 @@ export function popupHtml(st: Station, ds: Dataset): string {
 <table>
 ${rows}
 </table>
+${windHtml(st)}
 ${st.q?.length ? '<div class="qcc-note">* donnée incomplète, estimée ou forcée</div>' : ''}
 <div class="qcc-note">Neige estimée : 1 mm d’eau = 1 cm</div>
 <div class="qcc-note">Données préliminaires — MELCCFP</div>
