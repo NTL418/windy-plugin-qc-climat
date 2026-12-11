@@ -1,5 +1,7 @@
 # Stations météo Qc
 
+[![On GitHub's Eye View](https://img.shields.io/badge/on-GitHub's_Eye_View-39d0ff)](https://johnnythetank.github.io/githubs-eye-view/#layers=quebec-snow-depth)
+
 **Les observations des stations météo du Québec, sur la carte de [Windy](https://www.windy.com).** Le plugin affiche
 les mesures des 24 dernières heures du Réseau de surveillance du climat du Québec (RSCQ) : température, précipitation,
 pluie, neige et neige au sol. Les couleurs suivent la variable choisie, et un clic sur une station ouvre son
